@@ -10,8 +10,8 @@
  *
  * Every entry was produced by sweeping all 1,112,064 Unicode scalar values through the shipping
  * stack with the real mbstring extension as the oracle, keeping only the codepoints where the two
- * disagree. `scripts/measure/unicode-corpus.php` in the worker repo is the oracle,
- * `unicode-subject.php` is the subject, and `tests/node/unicode-corpus.spec.ts` fails when
+ * disagree. `scripts/measure/unicode/corpus.php` in the worker repo is the oracle,
+ * `unicode/subject.php` is the subject, and `tests/node/unicode-corpus.spec.ts` fails when
  * either drifts.
  *
  * DATA, not a class. It lives here rather than in the worker bundle because the bundle is

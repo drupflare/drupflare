@@ -20,7 +20,7 @@ use Throwable;
  * PHP-in-wasm has no sockets and no mail(), so every PHP mail transport is
  * unavailable -- not slow, absent. The Worker does have sockets, so what happens on
  * the other side of this call is a Cloudflare send or a real SMTP submission
- * depending on how the site is configured; see src/ops/mail.ts in the worker repo.
+ * depending on how the site is configured; see src/ops/mail/index.ts in the worker repo.
  * Drupal's mail system is a plugin, so the whole substitution is this class plus one
  * line of config (system.mail.interface.default), and no module needs changing.
  *
