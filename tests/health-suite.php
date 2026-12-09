@@ -1584,6 +1584,39 @@ $decorated_collector = new class extends \Drupal\Core\Cache\CacheCollector {
 	}
 };
 $decorated_collector->memoise();
+// trash wraps the core manager in a decorator, and the access handlers live on the inner manager
+$entity_access = new class {
+	public bool $reset = false;
+
+	public function resetCache(): void
+	{
+		$this->reset = true;
+	}
+};
+$core_manager = new class ($entity_access) {
+	protected array $handlers;
+
+	public function __construct(object $access)
+	{
+		$this->handlers = ['access' => ['node' => $access]];
+	}
+};
+$decorated_manager = new class ($core_manager) {
+	public function __construct(protected object $inner) {}
+};
+$log = (new RequestResetter(
+	resetter_container(['entity_type.manager' => $decorated_manager]),
+	[],
+))->reset();
+ok(
+	'the access caches behind a decorated entity type manager are emptied',
+	$entity_access->reset,
+	json_encode($log['entity_access_caches_emptied'] ?? null),
+);
+ok(
+	'and the log counts the one handler emptied',
+	($log['entity_access_caches_emptied'] ?? null) === 1,
+);
 $decorator = new class ($decorated_collector) {
 	public function __construct(private object $inner) {}
 

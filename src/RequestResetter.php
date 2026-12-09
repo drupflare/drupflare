@@ -621,9 +621,13 @@ final class RequestResetter
 		}
 		try {
 			$manager = $this->container->get('entity_type.manager');
-			$handlers = (new ReflectionObject($manager))
-				->getProperty('handlers')
-				->getValue($manager);
+			$reflection = new ReflectionObject($manager);
+			// trash's decorator keeps the core manager in $inner, where the handlers are
+			if (!$reflection->hasProperty('handlers') && $reflection->hasProperty('inner')) {
+				$manager = $reflection->getProperty('inner')->getValue($manager);
+				$reflection = new ReflectionObject($manager);
+			}
+			$handlers = $reflection->getProperty('handlers')->getValue($manager);
 			$emptied = 0;
 			foreach ($handlers['access'] ?? [] as $handler) {
 				if (is_object($handler) && method_exists($handler, 'resetCache')) {
