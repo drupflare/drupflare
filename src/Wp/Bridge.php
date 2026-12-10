@@ -31,9 +31,36 @@ final class Bridge
 	}
 
 	/**
+	 * @param list<mixed>|null $params the values for the statement's `?` placeholders, in order
+	 *
 	 * @return Reply
 	 */
-	public function exec(string $sql): array
+	public function exec(string $sql, ?array $params = null): array
+	{
+		$request = ['sql' => $sql];
+		if ($params !== null) {
+			$request['params'] = array_values($params);
+		}
+		return $this->send($sql, $request);
+	}
+
+	/**
+	 * Runs each statement of a multi-statement text in turn, and stops after the first failure.
+	 *
+	 * @return list<Reply>
+	 */
+	public function execMulti(string $sql): array
+	{
+		$reply = $this->send($sql, ['sql' => $sql, 'multi' => true]);
+		return ($reply['kind'] ?? null) === 'multi' ? $reply['replies'] : [$reply];
+	}
+
+	/**
+	 * @param array<string, mixed> $request
+	 *
+	 * @return Reply
+	 */
+	private function send(string $sql, array $request): array
 	{
 		$fn = $this->hostFunction();
 		if ($fn === null) {
@@ -48,7 +75,7 @@ final class Bridge
 				'Invalid utf8mb4 character string',
 			);
 		}
-		return self::decode(cfw_call($fn, ['sql' => $sql]));
+		return self::decode(cfw_call($fn, $request));
 	}
 
 	private function hostFunction(): mixed
@@ -72,6 +99,20 @@ final class Bridge
 		$kind = $reply['kind'] ?? null;
 		if ($kind === 'none') {
 			return ['ok' => true, 'kind' => 'none'];
+		}
+		if ($kind === 'multi') {
+			$replies = $reply['replies'] ?? null;
+			if (!is_array($replies)) {
+				return self::failure(
+					self::ER_UNKNOWN_ERROR,
+					'malformed multi reply from ' . self::HOST_FUNCTION,
+				);
+			}
+			return [
+				'ok' => true,
+				'kind' => 'multi',
+				'replies' => array_map(static fn($r): array => self::decode($r), $replies),
+			];
 		}
 		if ($kind === 'write') {
 			return [
@@ -107,12 +148,16 @@ final class Bridge
 			}
 			$list[] = array_values($row);
 		}
-		return [
+		$out = [
 			'ok' => true,
 			'kind' => 'rows',
 			'columns' => array_map('strval', array_values($columns)),
 			'rows' => $list,
 		];
+		if (is_array($reply['types'] ?? null)) {
+			$out['types'] = array_map('strval', array_values($reply['types']));
+		}
+		return $out;
 	}
 
 	/**
