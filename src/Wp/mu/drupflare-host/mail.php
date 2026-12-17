@@ -171,6 +171,11 @@ function drupflare_mail_read_attachments(array $paths): array
 /** hands the failure to WordPress's own hook and answers false, which is what wp_mail returns */
 function drupflare_mail_fail(string $message, array $data): bool
 {
+	// the reason reaches the host log, which is the only place a refused send leaves a trace
+	Degradation::record(
+		'wp_mail refused',
+		(string) preg_replace('/[^\s<>@]+@/', '...@', substr($message, 0, 200)),
+	);
 	do_action('wp_mail_failed', new WP_Error('wp_mail_failed', $message, $data));
 	return false;
 }

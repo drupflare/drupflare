@@ -12,6 +12,7 @@
  *   php tests/wp/mu-suite.php
  */
 
+use Drupal\drupflare\Degradation;
 use Drupflare\Wp\BridgeWpdb;
 
 $wpRoot = rtrim(getenv('WORDPRESS_SRC') ?: __DIR__ . '/../../../worker/wordpress-src', '/');
@@ -852,6 +853,7 @@ same(
 	'wp_mail_failed',
 	$GLOBALS['failed'][0]->get_error_code(),
 );
+ok('the refusal reason is recorded for the host log', Degradation::isDeclared('wp_mail refused'));
 
 [$result, $seen] = sendMail([
 	'to' => 'a@example.org',
@@ -1096,6 +1098,22 @@ same(
 	'and reads a plain one',
 	'wp-content/uploads/a.png',
 	drupflare_uploads_target('public://wp-content/uploads/a.png'),
+);
+$uploadsStream = new Drupflare_Uploads_Stream();
+ok(
+	'chmod and touch on the uploads scheme are accepted, so wp_mkdir_p does not warn',
+	$uploadsStream->stream_metadata('public://wp-content/uploads/2026', STREAM_META_ACCESS, 0755) &&
+		$uploadsStream->stream_metadata('public://wp-content/uploads/a', STREAM_META_TOUCH, []),
+);
+ok(
+	'the uploads root and its parent stat as directories before any file exists',
+	is_array($uploadsStream->url_stat('public://wp-content/uploads', 0)) &&
+		($uploadsStream->url_stat('public://wp-content/uploads/', 0)['mode'] & 040000) === 040000 &&
+		is_array($uploadsStream->url_stat('public://wp-content', 0)),
+);
+ok(
+	'an owner change is still refused',
+	!$uploadsStream->stream_metadata('public://wp-content/uploads/a', STREAM_META_OWNER, 1),
 );
 unset($GLOBALS['hostFns']['cfwFileWrite'], $GLOBALS['hostFns']['cfwFileRead']);
 #endregion

@@ -220,6 +220,12 @@ final class Drupflare_Uploads_Stream
 		if (preg_match('#^[a-z][a-z0-9+.-]*://$#i', $path)) {
 			return self::stat(0, 0, 040755);
 		}
+		// the uploads root and its parent always exist, or wp_mkdir_p climbs out of the scheme
+		// looking for a directory and then chmods a garbled local path
+		$trimmed = rtrim($path, '/');
+		if ($trimmed === DRUPFLARE_UPLOADS_ROOT || $trimmed === dirname(DRUPFLARE_UPLOADS_ROOT)) {
+			return self::stat(0, 0, 040755);
+		}
 		$reply = Host::call('cfwFileStat', ['uri' => $path]);
 		if (($reply['ok'] ?? false) === true) {
 			return self::stat(
@@ -320,9 +326,10 @@ final class Drupflare_Uploads_Stream
 		return true;
 	}
 
+	/** chmod and touch have nothing to change in a file store, and wp_mkdir_p warns when they fail */
 	public function stream_metadata($path, $option, $value): bool
 	{
-		return false;
+		return $option === STREAM_META_ACCESS || $option === STREAM_META_TOUCH;
 	}
 
 	public function stream_lock($operation): bool
