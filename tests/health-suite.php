@@ -873,6 +873,29 @@ if ($hasPsr7) {
 		'and carries no deferred marker, so a caller cannot mistake it for a queued 202',
 		$inline->getinfo($parked, 'cfw_deferred') === '',
 	);
+
+	// core wraps a fetch in `catch (ClientExceptionInterface)`, so a park error that rejects with
+	// a bare RuntimeException escapes it and 500s the page (the admin status report did)
+	$failures = [];
+	foreach (['{"error":"timed out"}', 'not json'] as $answer) {
+		Park::useDriver(static fn(string $target) => $answer);
+		$rejected = (new ParkFetchHandler())(new Request('GET', 'https://example.invalid/adv'), [
+			'timeout' => 1,
+		]);
+		try {
+			$rejected->wait();
+		} catch (\Throwable $e) {
+			$failures[] = $e;
+		}
+	}
+	Park::useDriver(null);
+	ok(
+		'a park error or unreadable answer rejects with a ConnectException that core catches',
+		count($failures) === 2 &&
+			$failures[0] instanceof \GuzzleHttp\Exception\ConnectException &&
+			$failures[1] instanceof \GuzzleHttp\Exception\ConnectException &&
+			$failures[0]->getMessage() === 'timed out',
+	);
 }
 
 echo "\n# the options Stripe CurlClient and elastica set\n";
