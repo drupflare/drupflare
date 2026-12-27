@@ -185,6 +185,12 @@ final class DrupflareServiceProvider implements ServiceProviderInterface
 		$decorated->setArguments([
 			new Reference('drupflare.password.inner'),
 			(bool) Settings::get('drupflare.argon2', false),
+			$container->hasParameter('password.algorithm')
+				? $container->getParameter('password.algorithm')
+				: null,
+			$container->hasParameter('password.options')
+				? $container->getParameter('password.options')
+				: [],
 		]);
 		$container->setDefinition('password', $decorated);
 	}

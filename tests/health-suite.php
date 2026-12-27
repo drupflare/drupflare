@@ -107,6 +107,7 @@ use Drupal\drupflare\Shim\ZipArchive as StandinZip;
 use Drupal\Component\DependencyInjection\Container as DrupalContainer;
 use Drupal\Component\Utility\Html;
 use Drupal\Core\Cache\DatabaseBackendFactory;
+use Drupal\Core\Cache\MemoryBackend;
 use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Core\DrupalKernel;
 use Drupal\Core\File\FileSystem;
@@ -1056,6 +1057,24 @@ if (!$hasPsr7 || !class_exists('Symfony\\Component\\HttpClient\\MockHttpClient')
 	);
 }
 
+echo "\n# a rejected handler reaches curl_error(), not an exception out of curl_exec()\n";
+
+if ($hasPsr7) {
+	$rejecting = new CurlShim(static function () {
+		return new RejectedPromise(new \RuntimeException('the host refused the fetch'));
+	});
+	$refused = $rejecting->init('https://example.invalid/r');
+	ok('exec() returns FALSE when the handler rejects', $rejecting->exec($refused) === false);
+	ok(
+		'errno() is CURLE_COULDNT_CONNECT after a rejection',
+		$rejecting->errno($refused) === CurlShim::CURLE_COULDNT_CONNECT,
+	);
+	ok(
+		'error() carries the rejection reason',
+		$rejecting->error($refused) === 'the host refused the fetch',
+	);
+}
+
 echo "\n# curl_exec with no host bridge reports a 202/503, never a silent empty body\n";
 
 // Skipped rather than faked when PSR-7 is absent: a stub Request would assert that the stub
@@ -1179,8 +1198,9 @@ ok(
 	str_contains($resetter, 'html_seen_ids_reset'),
 );
 ok(
-	'it runs AFTER drupal_static_reset(), which is the step that does not cover it',
-	strpos($resetter, 'Html::resetSeenIds()') > strpos($resetter, 'drupal_static_reset()'),
+	'it runs AFTER the drupal_static() reset, which is the step that does not cover it',
+	strpos($resetter, 'Html::resetSeenIds()') >
+		strpos($resetter, 'drupal_static(null, null, true)'),
 );
 ok(
 	'Html is imported rather than referenced fully qualified',
@@ -1478,6 +1498,10 @@ function resetter_container(array $services): ContainerBuilder
 }
 
 echo "\n# the per-request resetter, which is the reactive half of the static-state problem\n";
+
+// from drupal 11.5 drupal_static() and its reset read \Drupal::cache('memory')
+$memoryCache = new MemoryBackend(new Time());
+Drupal::setContainer(resetter_container(['cache.memory' => $memoryCache]));
 
 $spy = new ResettableSpy();
 $container = resetter_container([
@@ -2087,7 +2111,10 @@ ok(
 // verify() reads the SAME global container the rest of the request reads: injecting
 // the service would observe a different object and pass while the bug remained
 Drupal::setContainer(
-	resetter_container(['current_user' => new AccountProxy(new EventDispatcher())]),
+	resetter_container([
+		'cache.memory' => $memoryCache,
+		'current_user' => new AccountProxy(new EventDispatcher()),
+	]),
 );
 $verified = (new RequestResetter(resetter_container([]), []))->verify();
 ok('verify() reports the live uid', ($verified['current_uid'] ?? null) === 0);
@@ -4690,6 +4717,14 @@ $leverForm->setStringTranslation(
 			array $options = [],
 		) {
 			return strtr($singular, $args);
+		}
+		// part of the interface from drupal 11.5
+		public function selectPluralForm(
+			int|float $count,
+			string $string,
+			?string $langcode = null,
+		): string {
+			return $string;
 		}
 	},
 );
@@ -9136,6 +9171,75 @@ ok(
 		$aggregation->getCacheSuffix() === 'drupflare_aggregation' &&
 		$aggregation->createConfigObject('system.performance') === null,
 );
+// #endregion
+
+// #region argon2id leaves existing bcrypt hashes alone
+echo "\n# turning argon2id on rewrites no password at login\n";
+
+if (interface_exists(\Drupal\Core\Password\PasswordInterface::class)) {
+	if (!function_exists('cfw_argon2_available')) {
+		function cfw_argon2_available(): bool
+		{
+			return true;
+		}
+		function cfw_argon2_needs_rehash($hash): bool
+		{
+			return str_contains($hash, 'm=64,');
+		}
+	}
+	$core = new class implements \Drupal\Core\Password\PasswordInterface {
+		public bool $stale = false;
+		public function hash(#[\SensitiveParameter] $password)
+		{
+			return 'core';
+		}
+		public function check(#[\SensitiveParameter] $password, #[\SensitiveParameter] $hash)
+		{
+			return true;
+		}
+		public function needsRehash(#[\SensitiveParameter] $hash)
+		{
+			return $this->stale;
+		}
+	};
+	if (!function_exists('cfw_bcrypt_verify')) {
+		function cfw_bcrypt_hash($password, $cost): ?string
+		{
+			return "\$2y\$$cost\$host";
+		}
+		function cfw_bcrypt_verify($password, $hash): ?bool
+		{
+			return $password === 'right';
+		}
+	}
+	$plain = new \Drupal\drupflare\Password\CfwPassword($core, false);
+	ok(
+		'bcrypt is hashed on the host at the configured cost',
+		$plain->hash('pw') === '$2y$' . PASSWORD_BCRYPT_DEFAULT_COST . '$host',
+	);
+	ok(
+		'a $2y$ hash is verified on the host',
+		$plain->check('wrong', '$2y$12$x') === false && $plain->check('right', '$2y$12$x'),
+	);
+	ok('a password with a NUL byte is left to core', $plain->hash("a\0b") === 'core');
+	ok('so is one that is not UTF-8', $plain->hash("\xff\xfe") === 'core');
+	ok('and one over core\'s maximum', $plain->hash(str_repeat('a', 513)) === 'core');
+	ok('a legacy $S$ hash is left to core', $plain->check('wrong', '$S$abc'));
+	$argon = new \Drupal\drupflare\Password\CfwPassword($core, true);
+	ok('a bcrypt hash is not upgraded at login', $argon->needsRehash('$2y$12$abc') === false);
+	$core->stale = true;
+	ok('core still decides when its own hash is out of date', $argon->needsRehash('$2y$10$abc'));
+	ok(
+		'an argon2id hash with weaker parameters is upgraded',
+		$argon->needsRehash('$argon2id$v=19$m=64,t=1,p=1$a$b'),
+	);
+	ok(
+		'one with current parameters is left',
+		$argon->needsRehash('$argon2id$v=19$m=19456,t=2,p=1$a$b') === false,
+	);
+} else {
+	echo "skipped: no drupal/core to load PasswordInterface from\n";
+}
 // #endregion
 
 echo "\n$pass passed, $fail failed\n";
