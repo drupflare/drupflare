@@ -205,6 +205,31 @@ function admin_url($path = '')
 	return 'https://example.test/wp-admin/' . $path;
 }
 
+function add_menu_page(...$args)
+{
+	$GLOBALS['adminMenus'][] = ['parent' => null, 'capability' => $args[2], 'slug' => $args[3]];
+}
+
+function add_submenu_page(...$args)
+{
+	$GLOBALS['adminMenus'][] = ['parent' => $args[0], 'capability' => $args[3], 'slug' => $args[4]];
+}
+
+function wp_register_script($handle, $src, $deps = [], $ver = false, $inFooter = false)
+{
+	$GLOBALS['registeredScripts'][$handle] = ['src' => $src, 'footer' => $inFooter];
+}
+
+function wp_enqueue_script($handle)
+{
+	$GLOBALS['enqueuedScripts'][] = $handle;
+}
+
+function wp_add_inline_script($handle, $data)
+{
+	$GLOBALS['inlineScripts'][$handle] = $data;
+}
+
 function wp_die($message = '', $title = '', $args = [])
 {
 	$GLOBALS['dies'][] = compact('message', 'title', 'args');
@@ -1295,6 +1320,86 @@ same(
 	has_action('muplugins_loaded', 'drupflare_multisite_refuse'),
 );
 unset($_SERVER['REQUEST_URI']);
+#endregion
+
+#region admin screens
+section('admin screens');
+$GLOBALS['adminMenus'] = [];
+drupflare_admin_register();
+$top = array_values(array_filter($GLOBALS['adminMenus'], fn($m) => $m['parent'] === null));
+same('the top-level menu is one entry', 1, count($top));
+same('the top-level menu opens the code screen', 'drupflare-code', $top[0]['slug'] ?? null);
+same(
+	'the screens are submenus of it',
+	['drupflare-code', 'drupflare-packages', 'drupflare-mail'],
+	array_values(
+		array_map(
+			fn($m) => $m['slug'],
+			array_filter($GLOBALS['adminMenus'], fn($m) => $m['parent'] === 'drupflare-code'),
+		),
+	),
+);
+ok(
+	'every screen requires manage_options',
+	array_reduce(
+		$GLOBALS['adminMenus'],
+		fn($all, $m) => $all && $m['capability'] === 'manage_options',
+		true,
+	),
+);
+drupflare_host_boot();
+ok(
+	'the menu registers on admin_menu',
+	has_action('admin_menu', 'drupflare_admin_register') !== false,
+);
+
+ob_start();
+drupflare_admin_code();
+$code = ob_get_clean();
+ok('the code screen draws the code mount', str_contains($code, 'data-cfw-panel="code"'));
+ok(
+	'the code screen names its own page as the sign-in return',
+	str_contains($code, 'data-cfw-next="/wp-admin/admin.php?page=drupflare-code"'),
+);
+ok(
+	'the code screen passes the WordPress button classes',
+	str_contains($code, 'data-cfw-primary="button button-primary"') &&
+		str_contains($code, 'data-cfw-danger="button button-link-delete"') &&
+		str_contains($code, 'data-cfw-table="wp-list-table widefat striped"'),
+);
+ok('the code screen does not set data-cfw-cms', !str_contains($code, 'data-cfw-cms'));
+ob_start();
+drupflare_admin_packages();
+$packages = ob_get_clean();
+ok(
+	'the packages screen sets data-cfw-cms to wordpress',
+	str_contains($packages, 'data-cfw-cms="wordpress"'),
+);
+ob_start();
+drupflare_admin_mail();
+$mail = ob_get_clean();
+ok('the mail screen draws the mail mount', str_contains($mail, 'data-cfw-panel="mail"'));
+
+$GLOBALS['registeredScripts'] = [];
+$GLOBALS['enqueuedScripts'] = [];
+$GLOBALS['inlineScripts'] = [];
+drupflare_admin_enqueue_panel('/nonexistent/owner-panel.js');
+same('no panel script is registered when the file is missing', [], $GLOBALS['registeredScripts']);
+$panel = tempnam(sys_get_temp_dir(), 'owner-panel');
+file_put_contents($panel, "document.querySelectorAll('[data-cfw-panel]');");
+drupflare_admin_enqueue_panel($panel);
+unlink($panel);
+same(
+	'the panel script is registered in the footer with no source',
+	['src' => '', 'footer' => true],
+	$GLOBALS['registeredScripts']['drupflare-owner-panel'] ?? null,
+);
+same('the panel script is enqueued', ['drupflare-owner-panel'], $GLOBALS['enqueuedScripts']);
+same(
+	'the panel script is printed inline',
+	"document.querySelectorAll('[data-cfw-panel]');",
+	$GLOBALS['inlineScripts']['drupflare-owner-panel'] ?? null,
+);
 #endregion
 
 echo "\n$pass passed, $fail failed\n";
