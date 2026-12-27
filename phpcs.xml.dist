@@ -175,5 +175,4 @@
 		<exclude-pattern>src/Shim/Finfo.php</exclude-pattern>
 		<exclude-pattern>src/Shim/Transliterator.php</exclude-pattern>
 	</rule>
-
 </ruleset>
