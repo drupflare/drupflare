@@ -70,6 +70,8 @@ Images and Workers Logs. Drupal's mail system, image toolkit, HTTP transport and
 | `Ops\QueueDrain`                      | advancedqueue's time-limited processor   | -                                                  |
 | `Terminate`                           | the shutdown and terminate phase         | -                                                  |
 | `Controller\StatusController`         | an admin page with nowhere to read from  | `cfwServeStats`                                    |
+| `Controller\OwnerPanelController`     | -                                        | the owner routes, called from the browser          |
+| `Controller\ModulesController`        | -                                        | `cfwModules` (the delivered list)                  |
 | `Cache\MemoizedCacheContextsManager`  | recomputing an identical token list      | -                                                  |
 | `DrupflareServiceProvider`            | -                                        | swaps `http_handler_stack`, builds the resetter    |
 | `RequestResetter`                     | a fresh PHP process                      | -                                                  |
