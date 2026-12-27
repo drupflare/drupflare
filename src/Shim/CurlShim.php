@@ -7,6 +7,7 @@ namespace Drupal\drupflare\Shim;
 use Drupal\drupflare\Http\ParkFetchHandler;
 use Drupal\drupflare\Queue\CfwDeferredHttp;
 use GuzzleHttp\Psr7\Request;
+use Throwable;
 
 /**
  * The `curl_*` subset, over CfwDeferredHttp.
@@ -425,7 +426,13 @@ final class CurlShim
 		if ($handle['followlocation'] ?? false) {
 			$options['allow_redirects'] = true;
 		}
-		$response = ($this->handler)($request, $options)->wait();
+		try {
+			$response = ($this->handler)($request, $options)->wait();
+		} catch (Throwable $e) {
+			$handle['errno'] = self::CURLE_COULDNT_CONNECT;
+			$handle['error'] = $e->getMessage();
+			return false;
+		}
 
 		$status = $response->getStatusCode();
 		$body = $method === 'HEAD' ? '' : (string) $response->getBody();
