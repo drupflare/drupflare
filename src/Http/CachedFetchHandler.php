@@ -13,6 +13,7 @@ use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Promise\RejectedPromise;
 use GuzzleHttp\Psr7\Response;
 use Psr\Http\Message\RequestInterface;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -110,6 +111,23 @@ final class CachedFetchHandler
 	}
 
 	/**
+	 * A rejected promise for a failed fetch, carrying the host's reason.
+	 *
+	 * Joomla's vendor has no Guzzle, so the exception class is absent there and the reason must still
+	 * reach the caller.
+	 */
+	public static function refuse(
+		string $why,
+		RequestInterface $request,
+		?Throwable $previous = null,
+	): RejectedPromise {
+		if (!class_exists(ConnectException::class)) {
+			return new RejectedPromise(new RuntimeException($why, 0, $previous));
+		}
+		return new RejectedPromise(new ConnectException($why, $request, $previous));
+	}
+
+	/**
 	 * Handles one request.
 	 *
 	 * @param RequestInterface $request
@@ -135,13 +153,7 @@ final class CachedFetchHandler
 				'body' => (string) $request->getBody(),
 			]);
 		} catch (Throwable $e) {
-			return new RejectedPromise(
-				new ConnectException(
-					sprintf('%s: %s', get_class($e), $e->getMessage()),
-					$request,
-					$e,
-				),
-			);
+			return self::refuse(sprintf('%s: %s', get_class($e), $e->getMessage()), $request, $e);
 		}
 
 		if (!is_array($reply) || ($reply['ok'] ?? false) !== true) {
@@ -149,7 +161,7 @@ final class CachedFetchHandler
 				? (string) ($reply['error'] ?? 'no reason given')
 				: 'the host returned ' . get_debug_type($reply);
 			self::$deferred[] = $url;
-			return new RejectedPromise(new ConnectException($why, $request));
+			return self::refuse($why, $request);
 		}
 
 		return new FulfilledPromise(

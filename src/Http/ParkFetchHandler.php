@@ -6,10 +6,8 @@ namespace Drupal\drupflare\Http;
 
 use Drupal\drupflare\Degradation;
 use Drupal\drupflare\Host;
-use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Promise\FulfilledPromise;
 use GuzzleHttp\Promise\PromiseInterface;
-use GuzzleHttp\Promise\RejectedPromise;
 use GuzzleHttp\Psr7\Response;
 use Psr\Http\Message\RequestInterface;
 use Throwable;
@@ -134,8 +132,9 @@ final class ParkFetchHandler
 
 			$json = json_encode($descriptor);
 			if ($json === false) {
-				return new RejectedPromise(
-					new ConnectException('the request could not be encoded for the park', $request),
+				return CachedFetchHandler::refuse(
+					'the request could not be encoded for the park',
+					$request,
 				);
 			}
 
@@ -166,15 +165,11 @@ final class ParkFetchHandler
 
 			$reply = json_decode($raw, true);
 			if (!is_array($reply)) {
-				return new RejectedPromise(
-					new ConnectException('the park answer was not JSON', $request),
-				);
+				return CachedFetchHandler::refuse('the park answer was not JSON', $request);
 			}
 			if (isset($reply['error']) && $reply['error'] !== '') {
 				// a ConnectException, because core catches only Guzzle's exception types around a fetch
-				return new RejectedPromise(
-					new ConnectException((string) $reply['error'], $request),
-				);
+				return CachedFetchHandler::refuse((string) $reply['error'], $request);
 			}
 
 			$responseHeaders = [];
@@ -191,7 +186,7 @@ final class ParkFetchHandler
 				),
 			);
 		} catch (Throwable $e) {
-			return new RejectedPromise(new ConnectException($e->getMessage(), $request, $e));
+			return CachedFetchHandler::refuse($e->getMessage(), $request, $e);
 		}
 	}
 }
