@@ -211,6 +211,42 @@ foreach ($services['services'] ?? [] as $id => $definition) {
 	ok("service $id resolves its class", $class !== '' && class_exists($class), $class);
 }
 
+// --- the owner screens point at real controllers and real routes ----------
+echo "\nOwner screens\n";
+$routing = Yaml::parseFile($module . '/drupflare.routing.yml');
+foreach (['drupflare.code', 'drupflare.mail', 'drupflare.signin', 'drupflare.modules'] as $name) {
+	$route = $routing[$name] ?? [];
+	ok("route $name is declared", $route !== []);
+	ok(
+		"route $name requires the owner permission",
+		($route['requirements']['_permission'] ?? null) === 'administer drupflare owner',
+	);
+	[$controller, $method] = explode(
+		'::',
+		(string) ($route['defaults']['_controller'] ?? '::'),
+		2,
+	) + [1 => ''];
+	ok(
+		"route $name names a real controller method",
+		class_exists($controller) && method_exists($controller, $method),
+		$controller . '::' . $method,
+	);
+}
+foreach (['drupflare.links.menu.yml', 'drupflare.links.task.yml'] as $file) {
+	foreach (Yaml::parseFile($module . '/' . $file) as $link => $definition) {
+		$target = $definition['route_name'] ?? '';
+		if (!str_starts_with($link, 'drupflare.')) {
+			continue;
+		}
+		ok("$file: $link points at a declared route", isset($routing[$target]), $target);
+	}
+}
+$libraries = Yaml::parseFile($module . '/drupflare.libraries.yml');
+ok(
+	'the owner-panel library ships its script',
+	is_file($module . '/' . array_key_first($libraries['owner-panel']['js'] ?? ['missing' => 1])),
+);
+
 // --- absent capabilities refuse by name ----------------------------------
 // This is the control. vrzno_env() does not exist outside the interpreter, so every
 // capability is missing, and "missing" must be reported rather than faked.

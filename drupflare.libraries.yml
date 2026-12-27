@@ -8,3 +8,10 @@ lever-slider:
   dependencies:
     - core/drupal
     - core/once
+
+owner-panel:
+  version: VERSION
+  js:
+    js/owner-panel.js: {}
+  dependencies:
+    - core/drupal

@@ -52,7 +52,37 @@ drupflare.modules:
   path: '/admin/modules/drupflare'
   defaults:
     _controller: '\Drupal\drupflare\Controller\ModulesController::page'
-    _title: 'Code Delivery'
+    _title: 'Packages'
+  requirements:
+    _permission: 'administer drupflare owner'
+  options:
+    _admin_route: true
+
+drupflare.code:
+  path: '/admin/config/drupflare/code'
+  defaults:
+    _controller: '\Drupal\drupflare\Controller\OwnerPanelController::code'
+    _title: 'Code'
+  requirements:
+    _permission: 'administer drupflare owner'
+  options:
+    _admin_route: true
+
+drupflare.mail:
+  path: '/admin/config/drupflare/mail'
+  defaults:
+    _controller: '\Drupal\drupflare\Controller\OwnerPanelController::mail'
+    _title: 'Mail'
+  requirements:
+    _permission: 'administer drupflare owner'
+  options:
+    _admin_route: true
+
+drupflare.signin:
+  path: '/admin/config/drupflare/sign-in'
+  defaults:
+    _controller: '\Drupal\drupflare\Controller\OwnerPanelController::signin'
+    _title: 'Sign-In'
   requirements:
     _permission: 'administer drupflare owner'
   options:

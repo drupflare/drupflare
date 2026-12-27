@@ -18,3 +18,24 @@ drupflare.ops_terminal:
   route_name: drupflare.ops_terminal
   parent: drupflare.admin
   weight: 10
+
+drupflare.code:
+  title: 'Code'
+  description: 'Repositories this site installs code from, and the webhook each one uses.'
+  route_name: drupflare.code
+  parent: drupflare.admin
+  weight: 20
+
+drupflare.mail:
+  title: 'Mail'
+  description: 'The Cloudflare account that sends this site mail, and the sending checks.'
+  route_name: drupflare.mail
+  parent: drupflare.admin
+  weight: 30
+
+drupflare.signin:
+  title: 'Sign-In'
+  description: 'The OpenID Connect provider that single sign-on uses for this site.'
+  route_name: drupflare.signin
+  parent: drupflare.admin
+  weight: 40

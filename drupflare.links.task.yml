@@ -17,9 +17,27 @@ drupflare.settings:
   weight: 5
 
 drupflare.modules:
-  title: 'Code Delivery'
+  title: 'Packages'
   route_name: drupflare.modules
   base_route: system.modules_list
+  weight: 20
+
+drupflare.code:
+  title: 'Code'
+  route_name: drupflare.code
+  base_route: drupflare.code
+  weight: 0
+
+drupflare.mail:
+  title: 'Mail'
+  route_name: drupflare.mail
+  base_route: drupflare.code
+  weight: 10
+
+drupflare.signin:
+  title: 'Sign-In'
+  route_name: drupflare.signin
+  base_route: drupflare.code
   weight: 20
 
 system.modules_list:
