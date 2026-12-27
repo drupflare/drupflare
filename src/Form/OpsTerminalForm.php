@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace Drupal\drupflare\Form;
 
+use Drupal\Component\Serialization\Json;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Url;
-use Drupal\drupflare\Host;
+use Drupal\drupflare\Controller\OwnerPanelController;
 use Drupal\drupflare\Hook\OwnerTier;
 use Drupal\drupflare\Ops\CommandLine;
 use Drupal\drupflare\Ops\OpsRegistry;
-use Exception;
 
 /**
  * An admin page where a Drush user can type the commands this runtime has.
@@ -86,8 +87,11 @@ final class OpsTerminalForm extends FormBase
 			'#type' => 'details',
 			'#title' => $this->t('Available Operations'),
 			'#open' => $parsed === null,
+			'#attached' => ['library' => ['drupflare/admin']],
 			'table' => [
 				'#type' => 'table',
+				'#prefix' => '<div class="cfw-scroll">',
+				'#suffix' => '</div>',
 				'#header' => [
 					$this->t('Command'),
 					$this->t('What it Does'),
@@ -112,14 +116,41 @@ final class OpsTerminalForm extends FormBase
 				'#markup' => CommandLine::plan($parsed),
 				'#weight' => -10,
 			];
-			$form['actions']['run'] = [
-				'#type' => 'submit',
-				'#value' => $this->t('Run @what', ['@what' => self::name($parsed)]),
-				'#button_type' => 'primary',
-			];
+			$form['run'] = self::runner($parsed);
 		}
 
 		return $form;
+	}
+
+	/**
+	 * What runs a checked line.
+	 *
+	 * The browser calls the Worker's `/ops` owner route: PHP has no host function that can run an
+	 * operation, so a form submit here could only report that it did not run.
+	 *
+	 * @param array $parsed
+	 *   A successful parse result.
+	 *
+	 * @return array
+	 *   A render array placed below the form's buttons.
+	 */
+	private static function runner(array $parsed): array
+	{
+		if ($parsed['kind'] === 'package') {
+			return [
+				'#markup' => new TranslatableMarkup(
+					'Packages are installed on the <a href=":url">Packages</a> screen.',
+					[':url' => Url::fromRoute('drupflare.modules')->toString()],
+				),
+				'#weight' => 200,
+			];
+		}
+
+		$panel = OwnerPanelController::panel('ops', 'drupflare.ops_terminal');
+		$panel['#attributes']['data-cfw-op'] = (string) $parsed['op'];
+		$panel['#attributes']['data-cfw-args'] = Json::encode($parsed['args']);
+		$panel['#weight'] = 200;
+		return $panel;
 	}
 
 	/**
@@ -161,7 +192,7 @@ final class OpsTerminalForm extends FormBase
 			return;
 		}
 		$this->messenger()->addStatus(
-			$this->t('@op resolved. Nothing has run yet.', ['@op' => $parsed['op']]),
+			$this->t('@what resolved. Nothing has run yet.', ['@what' => self::name($parsed)]),
 		);
 	}
 
@@ -189,81 +220,6 @@ final class OpsTerminalForm extends FormBase
 	 */
 	public function submitForm(array &$form, FormStateInterface $form_state): void
 	{
-		$parsed = $form_state->get('parsed');
-		if (!is_array($parsed) || ($parsed['ok'] ?? false) !== true) {
-			// the run button only exists after a successful check, so this is a resubmitted form
-			// rather than a user error
-			$this->messenger()->addWarning($this->t('Check the command again before running it.'));
-			$form_state->setRebuild(true);
-			return;
-		}
-
-		if (
-			self::deliversCode($parsed) &&
-			!$this->currentUser()->hasPermission(OwnerTier::PERMISSION)
-		) {
-			// re-checked at the RUN rather than trusted from the check: the parse rides in form
-			// state across a rebuild, so a permission revoked in between would otherwise be missed
-			$this->messenger()->addError(
-				$this->t('Code delivery is not permitted for this account.'),
-			);
-			$form_state->setRebuild(true);
-			return;
-		}
-
-		try {
-			$reply = Host::call(
-				'cfwOps',
-				$parsed['kind'] === 'package'
-					? [
-						'op' => 'package',
-						'manager' => $parsed['manager'],
-						'verb' => $parsed['verb'],
-						'packages' => $parsed['packages'],
-					]
-					: ['op' => $parsed['op'], 'args' => $parsed['args']],
-			);
-		} catch (Exception $e) {
-			// DECLARED rather than swallowed: the host is what actually drives these, and a site
-			// whose host has no `cfwOps` should say so instead of reporting a silent success
-			$this->messenger()->addError(
-				$this->t('@what could not be handed to the host: @why', [
-					'@what' => self::name($parsed),
-					'@why' => $e->getMessage(),
-				]),
-			);
-			$form_state->setRebuild(true);
-			return;
-		}
-
-		// THE CATCH ABOVE CANNOT FIRE, and the reply was never read, so every command reported
-		// "ran." whatever happened. `Host::call()` does not throw -- an absent capability returns
-		// `['ok' => false, 'error' => 'capability cfwOps is not installed in this deployment']` --
-		// so the one thing the docblock above promises to prevent was exactly what shipped.
-		// `Host::call()` is declared `: array`, so the `is_array()` half of this was dead and PHPStan
-		// said so. What is NOT dead is the `ok` half, which is the whole reason this block exists
-		if (($reply['ok'] ?? false) !== true) {
-			$this->messenger()->addError(
-				$this->t('@what did not run: @why', [
-					'@what' => self::name($parsed),
-					'@why' => (string) ($reply['error'] ?? 'the host gave no reason'),
-				]),
-			);
-			$form_state->setRebuild(true);
-			return;
-		}
-
-		$this->messenger()->addStatus(
-			$parsed['sliced'] === true
-				? $this->t('@what is queued and runs across background invocations.', [
-					'@what' => self::name($parsed),
-				])
-				: $this->t('@what ran.', ['@what' => self::name($parsed)]),
-		);
-		if (isset($reply['note'])) {
-			$this->messenger()->addStatus((string) $reply['note']);
-		}
-		$form_state->set('parsed', null);
-		$form_state->setRedirectUrl(Url::fromRoute('drupflare.ops_terminal'));
+		// check is the only button, and it has a handler of its own
 	}
 }

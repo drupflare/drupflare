@@ -95,12 +95,17 @@
 		out.replaceChildren(make('p', { text: line }), more);
 	}
 
+	// a wide table scrolls inside itself rather than widening the admin page
 	function table(ctx, heads, rows) {
 		return make(
-			'table',
-			{ class: ctx.cls.table },
-			make('thead', {}, make('tr', {}, ...heads.map((h) => make('th', { text: h })))),
-			make('tbody', {}, ...rows)
+			'div',
+			{ style: 'overflow-x:auto' },
+			make(
+				'table',
+				{ class: ctx.cls.table },
+				make('thead', {}, make('tr', {}, ...heads.map((h) => make('th', { text: h })))),
+				make('tbody', {}, ...rows)
+			)
 		);
 	}
 
@@ -444,6 +449,17 @@
 			value: '60',
 			title: '0 turns polling off'
 		});
+		const bitbucket = [
+			field('Bitbucket Account Email', text('email')),
+			field('Bitbucket Username', text('username'))
+		];
+		// only Bitbucket takes them; the fields set their own display, so hidden alone would lose
+		const showBitbucket = () => {
+			for (const node of bitbucket)
+				node.style.display = provider.value === 'bitbucket' ? 'flex' : 'none';
+		};
+		provider.addEventListener('change', showBitbucket);
+		showBitbucket();
 		const form = make(
 			'form',
 			{},
@@ -452,8 +468,7 @@
 			field('Branch', text('branch', { placeholder: 'Optional' })),
 			field('Check Every (Minutes)', interval),
 			field('Access Token', token),
-			field('Bitbucket Account Email', text('email')),
-			field('Bitbucket Username', text('username')),
+			...bitbucket,
 			submit(ctx, 'Connect')
 		);
 		form.addEventListener('submit', async (e) => {
@@ -1045,7 +1060,44 @@
 
 	// #endregion
 
-	const VIEWS = { code: drawCode, packages: drawPackages, mail: drawMail, signin: drawSignin };
+	// #region operations
+
+	// the terminal's form has already parsed the line; `en` installs a module, which has its own steps
+	async function drawOps(ctx) {
+		const op = ctx.root.dataset.cfwOp;
+		const args = JSON.parse(ctx.root.dataset.cfwArgs || '[]');
+		const out = make('div', { role: 'status' });
+		ctx.root.replaceChildren(
+			button(ctx, 'Run ' + op, 'primary', async () => {
+				out.textContent = 'Running ' + op + '...';
+				if (op === 'en' && args[0]) return enableModule(ctx, args[0], out);
+				try {
+					const query = qs([['op', op], ...args.map((a) => ['arg', a])]);
+					const reply = await ask(ctx, '/ops', query);
+					report(
+						out,
+						reply.ok
+							? op + ' ran.'
+							: op + ' did not run: ' + (reply.data.error || 'HTTP ' + reply.status),
+						reply.data
+					);
+				} catch (err) {
+					fail(out, 'Failed: ', err);
+				}
+			}),
+			out
+		);
+	}
+
+	// #endregion
+
+	const VIEWS = {
+		code: drawCode,
+		packages: drawPackages,
+		mail: drawMail,
+		signin: drawSignin,
+		ops: drawOps
+	};
 
 	function draw(root) {
 		const ctx = context(root);

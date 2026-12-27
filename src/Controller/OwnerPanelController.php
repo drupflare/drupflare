@@ -20,7 +20,7 @@ final class OwnerPanelController extends ControllerBase
 	 * Builds the mount point for one panel view.
 	 *
 	 * @param string $view
-	 *   The view the script draws: code, packages, mail or signin.
+	 *   The view the script draws: code, packages, mail, signin or ops.
 	 * @param string $route
 	 *   The route this page is served at; the sign-in link returns the owner here.
 	 *

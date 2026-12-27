@@ -1,0 +1,42 @@
+[data-cfw-panel] .card {
+	margin-block: 1rem;
+	padding: 1rem 1.25rem;
+}
+
+[data-cfw-panel] .card > h2 {
+	margin-top: 0;
+}
+
+[data-cfw-panel] :is(input, select) {
+	box-sizing: border-box;
+	max-width: 100%;
+	min-height: 2.5rem;
+	padding: 0.5rem 0.75rem;
+	border: 1px solid var(--input-border-color, #8e929c);
+	border-radius: var(--input-border-radius-size, 2px);
+	background: var(--input-bg-color, #fff);
+	color: inherit;
+	font: inherit;
+}
+
+[data-cfw-panel] td input[type='number'] {
+	width: 5rem;
+}
+
+[data-cfw-panel] td .actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem;
+	min-width: 16rem;
+}
+
+[data-cfw-panel] td .button {
+	min-height: 0;
+	margin: 0;
+	padding: 0.375rem 0.75rem;
+	font-size: 0.875rem;
+}
+
+.cfw-scroll {
+	overflow-x: auto;
+}

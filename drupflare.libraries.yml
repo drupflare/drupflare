@@ -9,9 +9,16 @@ lever-slider:
     - core/drupal
     - core/once
 
+admin:
+  version: VERSION
+  css:
+    component:
+      css/admin.css: {}
+
 owner-panel:
   version: VERSION
   js:
     js/owner-panel.js: {}
   dependencies:
     - core/drupal
+    - drupflare/admin
