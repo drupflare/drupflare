@@ -86,8 +86,8 @@ class Statement
 			$this->affected_rows,
 			$this->insert_id,
 		);
-		$this->num_rows = $this->result?->num_rows ?? 0;
-		$this->field_count = $this->result?->field_count ?? 0;
+		$this->num_rows = $this->result->num_rows ?? 0;
+		$this->field_count = $this->result->field_count ?? 0;
 		return true;
 	}
 
@@ -165,7 +165,7 @@ class Statement
 
 	public function num_rows(): int|string
 	{
-		return $this->result?->num_rows ?? 0;
+		return $this->result->num_rows ?? 0;
 	}
 
 	public function attr_get(int $attribute): int

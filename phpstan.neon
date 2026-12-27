@@ -4,8 +4,12 @@ parameters:
         - src
     excludePaths:
         - src/Wp
+        # Joomla is not a dependency, so its classes resolve nowhere; phpcs leaves these out too
+        - src/Joomla
     treatPhpDocTypesAsCertain: false
     scanFiles:
+        # the MySQL shim calls the bridge the WordPress drop-in ships
+        - src/Wp/Bridge.php
         # stubs/ declares the RUNTIME's own symbols: vrzno_* from the extension, pw_* from the
         # php-wasm build. Nothing else declares them anywhere.
         - stubs/vrzno.php
@@ -27,3 +31,8 @@ parameters:
         - vendor/drupal/core/modules/path_alias/src
         # Hook\ImageDelivery reads image styles; same reason as the user entities above
         - vendor/drupal/core/modules/image/src
+    ignoreErrors:
+        # the shim keeps mysqli_result's constructor signature, which it has no use for
+        -
+            identifier: constructor.unusedParameter
+            path: src/Shim/Mysqli/Result.php

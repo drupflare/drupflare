@@ -292,11 +292,12 @@ class Connection
 	public function set_charset(string $charset): bool
 	{
 		if (preg_match('/^[A-Za-z0-9_]+$/', $charset) !== 1) {
-			return $this->fail([
+			$this->fail([
 				'errno' => 2019,
 				'sqlstate' => 'HY000',
 				'error' => 'Invalid character set',
-			]) !== null;
+			]);
+			return false;
 		}
 		if ($this->dispatch("SET NAMES $charset") === null) {
 			return false;

@@ -117,6 +117,32 @@ if (!\function_exists('pw_decode')) {
 }
 
 /**
+ * Hashes with bcrypt on the host, from the worker's `src/site/php/bcrypt/fix.php`.
+ *
+ * @param string $password
+ *   The plaintext.
+ * @param int $cost
+ *   The bcrypt cost.
+ *
+ * @return string|null
+ *   The `$2y$` hash, or NULL when the host refused.
+ */
+function cfw_bcrypt_hash($password, $cost) {}
+
+/**
+ * Verifies a plaintext against a bcrypt hash on the host.
+ *
+ * @param string $password
+ *   The plaintext.
+ * @param string $hash
+ *   The stored hash.
+ *
+ * @return bool|null
+ *   Whether it matches, or NULL when the host could not tell.
+ */
+function cfw_bcrypt_verify($password, $hash) {}
+
+/**
  * The argon2id helpers the HOST declares, from `src/drupal/argon2-fix.ts`.
  *
  * Stubbed for the same reason `vrzno_env()` is: they exist only once the Durable Object has
