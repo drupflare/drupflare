@@ -1018,15 +1018,18 @@ final class RequestResetter
 	 */
 	public function verify(): array
 	{
+		$read = static function (callable $value) {
+			try {
+				return $value();
+			} catch (Throwable) {
+				return 'ERR';
+			}
+		};
+
 		return [
-			'current_uid' => (function () {
-				try {
-					return (int) Drupal::currentUser()->id();
-				} catch (Throwable $e) {
-					return 'ERR';
-				}
-			})(),
-			'static_probe' => drupal_static('pw_leak_probe'),
+			'current_uid' => $read(static fn() => (int) Drupal::currentUser()->id()),
+			// drupal_static() needs the container from drupal 11.5
+			'static_probe' => $read(static fn() => drupal_static('pw_leak_probe')),
 		];
 	}
 }

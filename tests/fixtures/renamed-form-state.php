@@ -18,6 +18,8 @@ namespace Drupal\Core\Form {
 }
 
 namespace {
+	use Drupal\Component\Datetime\Time;
+	use Drupal\Core\Cache\MemoryBackend;
 	use Drupal\Core\DependencyInjection\ContainerBuilder;
 	use Drupal\drupflare\RequestResetter;
 
@@ -58,6 +60,11 @@ namespace {
 		fwrite(STDERR, "the stub did not win the name; composer answered first\n");
 		exit(2);
 	}
+
+	// from drupal 11.5 the static reset reads \Drupal::cache('memory')
+	$global = new ContainerBuilder();
+	$global->set('cache.memory', new MemoryBackend(new Time()));
+	Drupal::setContainer($global);
 
 	$log = (new RequestResetter(new ContainerBuilder(), []))->reset();
 	echo 'form_errors_reset=', $log['form_errors_reset'] ? 'true' : 'false', "\n";
